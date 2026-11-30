@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { FeedbackPrompt } from "@/components/FeedbackPrompt";
 import { MAX_OPPORTUNITIES, NEAR_LIMIT, clearOpportunities, deleteOpportunity, isKept } from "@/lib/opportunities";
 import { clearProfile } from "@/lib/profile";
 import type { Opportunity } from "@/lib/types";
@@ -111,6 +112,8 @@ export function OpportunityList() {
           </Link>
         </div>
       )}
+
+      <FeedbackPrompt text="How is JobMatch AI working for you? Share your thoughts. It takes about a minute." />
 
       {/* Clear this device (spec §9: the user controls their data) */}
       <section id="device" aria-labelledby="device-heading" className="mt-10 scroll-mt-24 rounded-2xl border border-border bg-surface p-5 sm:p-6">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
+import { FeedbackPrompt } from "@/components/FeedbackPrompt";
 import type { Analysis, ExperienceStatus, LocationStatus, Opportunity, Requirement } from "@/lib/types";
 import {
   DISCLAIMER,
@@ -187,6 +188,8 @@ function AnalysisResult({ opportunity, reused }: { opportunity: Opportunity; reu
           Continue to Application Decision →
         </Link>
       </div>
+
+      <FeedbackPrompt text="Was this analysis useful? Tell us what worked and what didn't. It takes about a minute." />
     </article>
   );
 }
