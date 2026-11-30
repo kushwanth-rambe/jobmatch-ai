@@ -4,7 +4,7 @@
  *   - drops requirements that don't come from the job description,
  *   - grounding check: a "matched" item must cite words found in the profile,
  *     otherwise it is moved to "unproven" (never invent qualifications),
- *   - removes hiring-prediction wording,
+ *   - removes hiring-prediction wording and suitability verdicts ("You are a strong fit"),
  *   - calculates Strong / Partial / Limited alignment from the counts.
  */
 import type { AlignmentLevel, Analysis, ExperienceStatus, Profile, Requirement } from "../types.ts";
@@ -101,10 +101,58 @@ export function truncate(text: string, max: number): string {
   return (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd() + "…";
 }
 
-/** Generated commentary: shortened, and replaced if it contains prediction language. */
+const FIT_ADJECTIVE = "(?:strong|good|great|excellent|perfect|ideal|solid|natural|top|close|decent|reasonable|suitable|poor|weak|bad)";
+
+/**
+ * Suitability verdicts ("You are a strong fit", "ideal candidate", "you should apply").
+ * JobMatch shows what the profile does and doesn't show; it never judges the person (spec §6.5).
+ * The level badge is calculated by app code, so verdict wording from the AI is never needed.
+ */
+const VERDICT_PATTERN = new RegExp(
+  [
+    `\\b(?:you are|you're|you'd be|you would be|you seem|you look like|this makes you|makes you)\\s+(?:an?\\s+)?(?:very\\s+|really\\s+|overall\\s+)?${FIT_ADJECTIVE}\\s+(?:fit|match|candidate)\\b`,
+    `\\b(?:an?|the)\\s+(?:very\\s+)?${FIT_ADJECTIVE}\\s+(?:fit|match)\\s+for\\b`,
+    `\\b${FIT_ADJECTIVE}\\s+candidate\\b`,
+    `\\b(?:not|isn't|is not|aren't|are not)\\s+(?:an?\\s+)?(?:good\\s+|strong\\s+|great\\s+)?(?:fit|match)\\b`,
+    `\\b(?:well|highly|ideally|perfectly|uniquely|very)[\\s-]+(?:suited|qualified|positioned)\\b`,
+    `\\b(?:you are|you're)\\s+(?:not\\s+|over-?|under-?|un)?qualified\\b`,
+    `\\b(?:you\\s+)?should\\s+(?:definitely\\s+|probably\\s+|not\\s+)?apply\\b`,
+    `\\b(?:don't|do not)\\s+apply\\b`,
+    `\\b(?:highly\\s+)?recommend(?:ed)?\\s+(?:that you\\s+)?(?:apply|applying)\\b`,
+    `\\bworth applying\\b`,
+  ].join("|"),
+  "i",
+);
+
+/** True when text gives a verdict on the person's suitability instead of describing the comparison. */
+export function containsVerdict(text: string): boolean {
+  return VERDICT_PATTERN.test(text);
+}
+
+/** Splits text into sentences, keeping the closing punctuation. */
+function sentences(text: string): string[] {
+  return text.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+}
+
+/**
+ * Removes sentences that contain a suitability verdict, keeping the rest of the text
+ * (e.g. the strengths and gaps in a summary). Returns "" if nothing useful is left.
+ */
+export function removeVerdicts(text: string): string {
+  if (!containsVerdict(text)) return text;
+  return sentences(text)
+    .filter((s) => !containsVerdict(s))
+    .join(" ")
+    .trim();
+}
+
+/**
+ * Generated commentary: verdict sentences removed, shortened, and replaced by
+ * the fallback if it contains prediction language or nothing useful is left.
+ */
 function safeCommentary(text: string | null | undefined, max: number, fallback: string): string {
-  const t = truncate(text ?? "", max);
-  if (!t || containsPrediction(t)) return fallback;
+  const t = truncate(removeVerdicts((text ?? "").replace(/\s+/g, " ").trim()), max);
+  if (!t || containsPrediction(t) || containsVerdict(t)) return fallback;
   return t;
 }
 

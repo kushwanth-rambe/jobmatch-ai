@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { costUsd } from "../lib/analysis/cost.ts";
-import { alignmentLevel, containsPrediction, isGrounded, postProcess } from "../lib/analysis/postprocess.ts";
+import { alignmentLevel, containsPrediction, containsVerdict, isGrounded, postProcess, removeVerdicts } from "../lib/analysis/postprocess.ts";
 import { SYSTEM_INSTRUCTION, buildUserContent } from "../lib/analysis/prompt.ts";
 import { AnalysisError, parseAiReply, runAnalysis, type GenerateFn } from "../lib/analysis/run.ts";
 import { geminiResponseSchema } from "../lib/analysis/schema.ts";
@@ -249,5 +249,109 @@ describe("m2-v2 refinements", () => {
     const { truncate } = await import("../lib/analysis/postprocess.ts");
     const text = "Your SQL lines up well. Your A/B testing lines up too. The main gap is roadmap ownership and analytics tools like Amplitude.";
     assert.equal(truncate(text, 60), "Your SQL lines up well. Your A/B testing lines up too.");
+  });
+});
+
+describe("no suitability verdicts (\"You are a strong fit\")", () => {
+  const run = (overrides: Parameters<typeof aiReply>[0]) => {
+    const r = postProcess(aiReply(overrides), { profile: PROFILE, jobDescription: JD, model: "m", promptVersion: "v" });
+    assert.ok(r.ok);
+    return r.analysis;
+  };
+
+  it("recognises verdict wording", () => {
+    for (const t of [
+      "You are a strong fit with extensive experience in business analysis.", // seen in the live test (sample 01)
+      "You're a great match for this role.",
+      "You would be an excellent fit.",
+      "You seem a good candidate.",
+      "This makes you a natural fit for the team.",
+      "Overall, a strong fit for the position.",
+      "You are an ideal candidate.",
+      "A perfect match for this job.",
+      "You are not a good fit for this role.",
+      "This role is not a fit.",
+      "You are well suited to this role.",
+      "Your profile is highly qualified for this.",
+      "You are overqualified.",
+      "You are not qualified for this position.",
+      "You should definitely apply.",
+      "You should not apply.",
+      "Don't apply yet.",
+      "I'd recommend applying.",
+      "It is worth applying.",
+    ]) {
+      assert.ok(containsVerdict(t), t);
+    }
+  });
+
+  it("leaves neutral comparison wording alone", () => {
+    for (const t of [
+      "Your SQL, A/B testing and stakeholder management experience align well.",
+      "Your profile shows 5 of 5 must-have requirements.",
+      "Your main gaps are product analytics tools and Figma.",
+      "You have 6 years of experience, which exceeds the required 3–5 years.",
+      "Your experience is in fintech, not lending.",
+      "Hybrid in Bengaluru matches your preferences.",
+      "This is not a direct match for the lending domain.",
+      "Consider highlighting any exposure to credit risk.",
+      "Would business analysis experience count as a related role?",
+      "Strong SQL skills are required.",
+    ]) {
+      assert.equal(containsVerdict(t), false, t);
+    }
+  });
+
+  it("removes only the verdict sentence and keeps the strengths and gaps", () => {
+    assert.equal(
+      removeVerdicts("You are a strong fit with extensive experience. Your SQL aligns well. Your main gap is Figma."),
+      "Your SQL aligns well. Your main gap is Figma.",
+    );
+    assert.equal(removeVerdicts("Your SQL aligns well."), "Your SQL aligns well.");
+    assert.equal(removeVerdicts("You are a strong fit."), "");
+  });
+
+  it("the live-test summary no longer shows the verdict", () => {
+    const a = run({
+      summary:
+        "You are a strong fit with extensive experience in business analysis, checkout systems, and A/B testing. Your profile aligns well with the technical and domain requirements of this role. Your primary gaps include specific product analytics tools and design software like Figma.",
+    });
+    assert.doesNotMatch(a.summary, /strong fit/i);
+    assert.equal(containsVerdict(a.summary), false);
+    assert.match(a.summary, /^Your profile aligns well/);
+    assert.match(a.summary, /Figma\.$/);
+  });
+
+  it("falls back to the count-based summary when only a verdict is left", () => {
+    const a = run({ summary: "You are an ideal candidate. You should apply." });
+    assert.match(a.summary, /^Your profile shows \d+ of \d+ must-have requirements/);
+  });
+
+  it("filters verdicts in every AI-written text shown to the user", () => {
+    const base = aiReply();
+    const a = run({
+      requirements: base.requirements.map((r) => (r.status === "matched" ? r : { ...r, note: "You are not a good fit here." })),
+      experience_alignment: { status: "meets", explanation: "You are well suited to the level asked." },
+      location_alignment: { status: "aligned", explanation: "A perfect match for your location. Hybrid in Bengaluru." },
+      to_clarify: [{ requirement: "Related role", reason: "You are a strong candidate anyway.", suggested_question: "Should I apply now?" }],
+    });
+    const texts = [
+      a.summary,
+      a.experienceAlignment.explanation,
+      a.locationAlignment.explanation,
+      ...a.requirements.map((r) => r.note ?? ""),
+      ...a.toClarify.flatMap((c) => [c.reason, c.suggestedQuestion]),
+    ];
+    for (const t of texts) assert.equal(containsVerdict(t), false, t);
+    assert.equal(a.locationAlignment.explanation, "Hybrid in Bengaluru.");
+    assert.equal(a.experienceAlignment.explanation, "Compare the experience asked for with your profile.");
+  });
+
+  it("does not change the counts or the level calculated by app code", () => {
+    const plain = run({});
+    const withVerdict = run({ summary: "You are a strong fit. " + aiReply().summary });
+    assert.equal(withVerdict.alignmentLevel, plain.alignmentLevel);
+    assert.equal(withVerdict.mustHaveMatched, plain.mustHaveMatched);
+    assert.equal(withVerdict.summary, plain.summary);
   });
 });
