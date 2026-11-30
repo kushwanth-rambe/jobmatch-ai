@@ -99,7 +99,7 @@ export default function Home() {
             For professionals exploring their next move
           </p>
           <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
-            Smarter Job Search, <span className="text-brand">Better Career Matches.</span>
+            Smarter Job Decisions. <span className="text-brand">Better Career Matches.</span>
           </h1>
           <p className="mt-5 max-w-xl text-lg text-muted">
             Check how well a job matches your skills and experience. See your strengths, your gaps and what to

@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "JobMatch AI — Smarter Job Search, Better Career Matches",
+    default: "JobMatch AI — Smarter Job Decisions. Better Career Matches",
     template: "%s · JobMatch AI",
   },
   description:
