@@ -255,3 +255,37 @@ describe("P3 — explanations say what the profile does and doesn't show", () =>
     assert.match(SYSTEM_INSTRUCTION, /never say the experience requirement is met when experience_alignment is "below"/);
   });
 });
+
+describe("fixes from the first golden comparison", () => {
+  it("grounding accepts the same word family (paraphrase 'business analysis' of 'business analyst')", () => {
+    assert.ok(isGrounded("Business analysis", PROFILE));
+    assert.ok(isGrounded("Business analysis experience", PROFILE));
+    assert.equal(isGrounded("Machine learning models", PROFILE), false, "unrelated words still fail");
+    assert.equal(isGrounded("6 years of experience", PROFILE), false, "years alone still fail");
+  });
+  it("BA → PM: unproven with a paraphrased related role stays unproven (golden c01/c16)", () => {
+    const a = run(
+      aiReply({
+        requirements: [
+          { requirement: "Product management experience", category: "experience", importance: "must_have", jd_evidence: "5+ years of product management experience", status: "unproven", profile_evidence: "Business analysis experience", note: "Your profile shows business analysis, not product management." },
+        ],
+      }),
+    );
+    assert.equal(a.requirements[0].status, "unproven");
+    assert.equal(a.checks?.unprovenToMissing, 0);
+  });
+  it("role shown and minimum 0 years: an AI 'below' is corrected (golden c10)", () => {
+    const senior: P = { ...PM, currentRole: "Director of Product", yearsExperience: 15 };
+    const ai = withExperience(
+      { required_years_min: 0, required_years_max: 2, required_years_scope: "role_specific", required_role: "product, analysis or consulting" },
+      { status: "below", role_evidence: "Director of Product", explanation: "You have 15 years, which exceeds the limit of 2 years." },
+    );
+    const d = decideExperience(ai, senior);
+    assert.equal(d.status, "exceeds");
+    assert.equal(d.corrected, true);
+  });
+  it("the prompt requires exact, non-years evidence and 'unproven' for a related role", () => {
+    assert.match(SYSTEM_INSTRUCTION, /copied EXACTLY from the PROFILE .* never paraphrased, never a number of years/);
+    assert.match(SYSTEM_INSTRUCTION, /a related current role .* makes it "unproven", not "missing"/);
+  });
+});

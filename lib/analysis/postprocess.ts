@@ -75,8 +75,16 @@ export function isGrounded(evidence: string | null, profile: Omit<Profile, "upda
   const tokens = meaningfulTokens(evidence);
   if (tokens.size === 0) return false;
   let found = 0;
-  for (const t of tokens) if (profileTokens.has(t)) found += 1;
+  for (const t of tokens) if (profileTokens.has(t) || sameWordFamily(t, profileTokens)) found += 1;
   return found / tokens.size >= GROUNDING_THRESHOLD;
+}
+
+/** "analysis" ~ "analyst", "management" ~ "manager": same 5-letter stem (both words at least 5 letters). */
+function sameWordFamily(word: string, profileTokens: Set<string>): boolean {
+  if (word.length < 5) return false;
+  const stem = word.slice(0, 5);
+  for (const p of profileTokens) if (p.length >= 5 && p.slice(0, 5) === stem) return true;
+  return false;
 }
 
 /** Small groups of tools/terms that count as the same thing for the relevance check. */
@@ -256,6 +264,11 @@ export function decideExperience(ai: AiAnalysis, profile: Omit<Profile, "updated
     }
     if (min !== null && years < min) {
       return decide("below", `The job asks for ${asked} of ${role.trim()} experience; your profile shows ${fmtYears(years)} of experience in total.`);
+    }
+    // Role shown and no minimum (e.g. "0–2 years"): "below" is impossible.
+    if ((min ?? 0) === 0 && aiStatus === "below") {
+      const status = max !== null && years > max ? "exceeds" : "meets";
+      return decide(status, `The job asks for ${asked} of ${role.trim()} experience; your profile shows ${role.trim()} experience and ${fmtYears(years)} in total.`);
     }
     // Role shown and enough years in total: the AI's reading of the role years is kept.
     if (aiStatus === "not_specified") return decide("meets", `The job asks for ${asked} of ${role.trim()} experience; your profile shows ${role.trim()} experience and ${fmtYears(years)} in total.`);
