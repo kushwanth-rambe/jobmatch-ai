@@ -8,6 +8,8 @@
  *   GOLDEN_RUNS      runs per case (default 1)
  *   GOLDEN_OUT       output file (default golden-results.json, not committed)
  *   GOLDEN_DELAY_MS  pause between requests (default 6000) to stay inside the API key's per-minute limit
+ *   GOLDEN_RETRY     path of an earlier results file: re-run only the analyses that Google
+ *                    failed (429/502/503/504) and merge them into GOLDEN_OUT
  *
  * Small real API cost (about $0.002 per analysis). The API key stays in the app's server.
  */
@@ -24,8 +26,14 @@ type Case = { id: string; profile: string; jd: string };
 const cases: Case[] = JSON.parse(readFileSync(new URL("golden/cases.json", FIX), "utf8"));
 const profiles: Record<string, Record<string, unknown>> = JSON.parse(readFileSync(new URL("golden/profiles.json", FIX), "utf8"));
 
-const jobs = cases.flatMap((c) => Array.from({ length: RUNS }, (_, run) => ({ c, run: run + 1 })));
-const results: unknown[] = [];
+type Saved = { case: string; run: number; httpStatus: number };
+const GOOGLE_FAILURE = [429, 502, 503, 504];
+const previous: Saved[] = process.env.GOLDEN_RETRY ? JSON.parse(readFileSync(process.env.GOLDEN_RETRY, "utf8")).results : [];
+const kept = previous.filter((r) => !GOOGLE_FAILURE.includes(r.httpStatus));
+const allJobs = cases.flatMap((c) => Array.from({ length: RUNS }, (_, run) => ({ c, run: run + 1 })));
+const jobs = process.env.GOLDEN_RETRY ? allJobs.filter((j) => !kept.some((r) => r.case === j.c.id && r.run === j.run)) : allJobs;
+const results: unknown[] = [...kept];
+if (process.env.GOLDEN_RETRY) console.log(`Re-running ${jobs.length} failed analyses; keeping ${kept.length}.`);
 
 async function analyse({ c, run }: { c: Case; run: number }) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
