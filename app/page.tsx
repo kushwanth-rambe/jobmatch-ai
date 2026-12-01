@@ -38,6 +38,30 @@ const ANALYSIS_SECTIONS = [
   },
 ];
 
+/** The hero panel's own wording (the lower "What your JobMatch Analysis shows" section keeps its text). */
+const PREVIEW_SECTIONS = [
+  {
+    icon: "✓",
+    title: "Matching skills",
+    body: "See which skills and qualifications in your profile match the job requirements.",
+  },
+  {
+    icon: "!",
+    title: "Missing or unproven skills",
+    body: "Identify requirements that are missing or not clearly supported by your experience.",
+  },
+  {
+    icon: "↔",
+    title: "Experience alignment",
+    body: "Understand how your overall and role-specific experience compares with the job.",
+  },
+  {
+    icon: "?",
+    title: "Requirements to clarify",
+    body: "Know what to check with the employer before deciding whether to apply.",
+  },
+];
+
 const TRUST_POINTS = [
   {
     title: "No invented qualifications",
@@ -53,38 +77,42 @@ const TRUST_POINTS = [
   },
 ];
 
-/** Empty outline of the analysis screen. Shows layout only — no sample results. */
-function AnalysisOutline() {
+/**
+ * Illustrative preview of what an analysis covers. Descriptions only — no sample
+ * results, scores or user data.
+ */
+function AnalysisPreview() {
   return (
-    <div aria-hidden="true" className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="space-y-2">
-          <div className="h-3 w-32 rounded bg-surface-muted" />
-          <div className="h-2.5 w-20 rounded bg-surface-muted" />
-        </div>
-        <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand">Alignment</span>
+    <section aria-labelledby="preview-heading" className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 id="preview-heading" className="text-lg font-semibold tracking-tight">
+          What JobMatch AI analyses
+        </h2>
+        <span className="rounded-full border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-muted">
+          Illustrative preview
+        </span>
       </div>
-      <div className="mt-5 space-y-3">
-        {ANALYSIS_SECTIONS.map((s) => (
-          <div key={s.title} className="rounded-xl border border-border p-3">
-            <p className="flex items-center gap-2 text-sm font-medium">
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-soft text-xs text-brand">
-                {s.icon}
-              </span>
-              {s.title}
-            </p>
-            <div className="mt-2.5 space-y-1.5 pl-8">
-              <div className="h-2 w-11/12 rounded bg-surface-muted" />
-              <div className="h-2 w-2/3 rounded bg-surface-muted" />
+      <ul className="mt-5 grid gap-3">
+        {PREVIEW_SECTIONS.map((s) => (
+          <li key={s.title} className="flex gap-3.5 rounded-xl border border-border p-4">
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-sm font-semibold text-brand"
+              aria-hidden="true"
+            >
+              {s.icon}
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold">{s.title}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">{s.body}</p>
             </div>
-          </div>
+          </li>
         ))}
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <div className="h-9 rounded-lg bg-surface-muted" />
-        <div className="h-9 rounded-lg bg-brand/80" />
-      </div>
-    </div>
+      </ul>
+      <p className="mt-4 text-xs text-subtle">
+        An overview of each analysis section — not a real result. Your analysis compares your own profile with the job
+        description you paste.
+      </p>
+    </section>
   );
 }
 
@@ -122,7 +150,7 @@ export default function Home() {
           <p className="mt-4 text-sm text-subtle">Free · Works with any job site · About two minutes per job</p>
         </div>
         <div className="mx-auto w-full max-w-md lg:max-w-none">
-          <AnalysisOutline />
+          <AnalysisPreview />
         </div>
       </section>
 
