@@ -179,10 +179,11 @@ describe("runAnalysis — one call per analysis (AC-N5, AC-A7)", () => {
     await assert.rejects(runAnalysis({ profile: PROFILE, job, model: "m", generate: f.generate }), (e: AnalysisError) => e.code === "invalid_ai_response");
     assert.equal(f.calls(), 2);
   });
-  it("does not retry on API errors (e.g. timeout) — no extra cost", async () => {
+  it("retries a timed-out call (no tokens were used)", async () => {
     const f = fake([new AnalysisError("ai_timeout"), JSON.stringify(aiReply())]);
-    await assert.rejects(runAnalysis({ profile: PROFILE, job, model: "m", generate: f.generate }), (e: AnalysisError) => e.code === "ai_timeout");
-    assert.equal(f.calls(), 1);
+    const result = await runAnalysis({ profile: PROFILE, job, model: "m", generate: f.generate, sleep: async () => {} });
+    assert.equal(f.calls(), 2);
+    assert.deepEqual(result.usage, USAGE);
   });
   it("reports 'not a job description' without retrying", async () => {
     const f = fake([JSON.stringify(aiReply({ is_job_description: false }))]);
@@ -217,28 +218,28 @@ describe("m2-v2 refinements", () => {
     assert.deepEqual(result.usage, USAGE, "the failed call used no tokens");
     assert.deepEqual(pauses, [1500]);
   });
-  it("does not retry a slow failure (keeps the request inside its time limit)", async () => {
+  it("stops retrying when there isn't enough time left (keeps the request inside its time limit)", async () => {
     let t = 0;
     let calls = 0;
     const generate: GenerateFn = async () => {
       calls += 1;
-      t += 20_000;
+      t += 30_000;
       throw new AnalysisError("ai_unavailable", "Gemini HTTP 504");
     };
     await assert.rejects(
       runAnalysis({ profile: PROFILE, job, model: "m", generate, now: () => t, sleep: async () => {} }),
       (e: AnalysisError) => e.code === "ai_unavailable",
     );
-    assert.equal(calls, 1);
+    assert.equal(calls, 2, "after 2 × 30 s there is no time for a third call");
   });
-  it("gives up after the retry if Google is still overloaded", async () => {
+  it("gives up after two retries if Google is still overloaded", async () => {
     let calls = 0;
     const generate: GenerateFn = async () => {
       calls += 1;
       throw new AnalysisError("ai_unavailable", "Gemini HTTP 503");
     };
     await assert.rejects(runAnalysis({ profile: PROFILE, job, model: "m", generate, sleep: async () => {} }));
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
   });
   it("treats speculation about candidacy or the employer's willingness as prediction language", () => {
     assert.ok(containsPrediction("Successful candidacy would depend on training."));

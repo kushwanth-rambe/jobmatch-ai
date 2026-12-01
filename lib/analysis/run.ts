@@ -21,6 +21,8 @@ export type GenerateRequest = {
   systemInstruction: string;
   userContent: string;
   responseSchema: Record<string, unknown>;
+  /** How long this call may take before it is abandoned (set per attempt by runAnalysis). */
+  timeoutMs: number;
 };
 
 export type GenerateResult = { text: string | undefined; usage: TokenUsage };
@@ -37,14 +39,35 @@ export type AnalysisErrorCode =
 
 export class AnalysisError extends Error {
   readonly code: AnalysisErrorCode;
-  constructor(code: AnalysisErrorCode, message?: string) {
+  /** True when trying again may work (Google overloaded, timeout, network). */
+  readonly retryable: boolean;
+  constructor(code: AnalysisErrorCode, message?: string, options: { retryable?: boolean } = {}) {
     super(message ?? code);
     this.code = code;
     this.name = "AnalysisError";
+    this.retryable = options.retryable ?? (code === "ai_unavailable" || code === "ai_timeout");
   }
 }
 
-export const MAX_ATTEMPTS = 2;
+/*
+ * Retry policy for Google overload (HTTP 503/504), timeouts and network errors.
+ * Everything fits inside the API route's 60 s limit (maxDuration):
+ *   first call ≤ 12 s → pause 1.5 s → retry ≤ 25 s → pause 3 s → last retry with the time left.
+ * Most successful calls take about 3–5 s, so a short first attempt rarely cuts off a good reply,
+ * while a stuck call (Google's 504 arrives after ~25 s) no longer uses up the whole time budget.
+ * Not retried: rate limits (429), a rejected key or model, bad requests (400).
+ */
+export const TOTAL_BUDGET_MS = 50_000;
+export const FIRST_ATTEMPT_TIMEOUT_MS = 12_000;
+export const RETRY_TIMEOUT_MS = 25_000;
+/** Don't start another attempt with less time than this left. */
+export const MIN_ATTEMPT_MS = 8_000;
+export const RETRY_DELAYS_MS = [1_500, 3_000] as const;
+export const MAX_TRANSIENT_RETRIES = 2;
+/** An unusable (non-JSON or wrong-shape) reply is retried once. */
+export const MAX_INVALID_RETRIES = 1;
+/** Most Gemini calls one analysis can make: 1 + up to 2 retries. */
+export const MAX_ATTEMPTS = 1 + MAX_TRANSIENT_RETRIES;
 
 export const ZERO_USAGE: TokenUsage = { inputTokens: 0, outputTokens: 0, thinkingTokens: 0, totalTokens: 0 };
 
@@ -72,11 +95,6 @@ export function parseAiReply(text: string | undefined) {
 
 export type RunResult = { analysis: Analysis; usage: TokenUsage; calls: number };
 
-/** A quick "service unavailable" reply (Google overload) is retried once after this pause. */
-export const TRANSIENT_RETRY_DELAY_MS = 1500;
-/** Only retry if the failed call came back within this time, so the route stays inside its time limit. */
-export const TRANSIENT_RETRY_WINDOW_MS = 10_000;
-
 export async function runAnalysis(input: {
   profile: Omit<Profile, "updatedAt">;
   job: JobInput;
@@ -90,7 +108,7 @@ export async function runAnalysis(input: {
   const sleep = input.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const profile = analysisProfile(input.profile);
   const description = normaliseForAnalysis(input.job.description);
-  const request: GenerateRequest = {
+  const request: Omit<GenerateRequest, "timeoutMs"> = {
     systemInstruction: SYSTEM_INSTRUCTION,
     userContent: buildUserContent(profile, {
       description,
@@ -100,26 +118,39 @@ export async function runAnalysis(input: {
     responseSchema: geminiResponseSchema(),
   };
 
+  const started = now();
+  const timeLeft = () => TOTAL_BUDGET_MS - (now() - started);
   let usage = ZERO_USAGE;
   let calls = 0;
+  let transientRetries = 0;
+  let invalidRetries = 0;
+
   while (calls < MAX_ATTEMPTS) {
+    const timeoutMs = calls === 0 ? FIRST_ATTEMPT_TIMEOUT_MS : Math.max(1_000, Math.min(RETRY_TIMEOUT_MS, timeLeft()));
     calls += 1;
-    const started = now();
     let reply: GenerateResult;
     try {
-      reply = await input.generate(request);
+      reply = await input.generate({ ...request, timeoutMs });
     } catch (error) {
-      // Google overloaded (503) and answered quickly: no tokens were used, so try once more.
-      const transient = error instanceof AnalysisError && error.code === "ai_unavailable";
-      if (transient && calls < MAX_ATTEMPTS && now() - started < TRANSIENT_RETRY_WINDOW_MS) {
-        await sleep(TRANSIENT_RETRY_DELAY_MS);
+      const failure = error instanceof AnalysisError ? error : new AnalysisError("ai_unavailable");
+      const pause = RETRY_DELAYS_MS[Math.min(transientRetries, RETRY_DELAYS_MS.length - 1)];
+      // Google overloaded / timed out: no tokens were used, so try again if there is time.
+      if (failure.retryable && transientRetries < MAX_TRANSIENT_RETRIES && timeLeft() - pause >= MIN_ATTEMPT_MS) {
+        transientRetries += 1;
+        await sleep(pause);
         continue;
       }
-      throw Object.assign(error instanceof AnalysisError ? error : new AnalysisError("ai_unavailable"), { usage, calls });
+      throw Object.assign(failure, { usage, calls });
     }
     usage = addUsage(usage, reply.usage);
     const ai = parseAiReply(reply.text);
-    if (!ai) continue; // unusable reply → one retry
+    if (!ai) {
+      if (invalidRetries < MAX_INVALID_RETRIES && timeLeft() >= MIN_ATTEMPT_MS) {
+        invalidRetries += 1;
+        continue; // unusable reply → one retry
+      }
+      break;
+    }
     const result = postProcess(ai, { profile, jobDescription: description, model: input.model, promptVersion: PROMPT_VERSION });
     if (!result.ok) throw Object.assign(new AnalysisError("not_job_description"), { usage, calls });
     return { analysis: result.analysis, usage, calls };

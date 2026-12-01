@@ -11,7 +11,7 @@ import { AnalysisError, type GenerateFn } from "@/lib/analysis/run";
 export const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 /** Hard cap on output (including thinking) per call — limits the worst-case cost. */
 export const MAX_OUTPUT_TOKENS = 4096;
-/** Per-call timeout. With at most 2 calls the route stays inside its 60 s limit. */
+/** Fallback per-call timeout; runAnalysis sets a timeout for each attempt (see RETRY policy in lib/analysis/run.ts). */
 export const CALL_TIMEOUT_MS = 25_000;
 
 const THINKING_LEVELS: Record<string, ThinkingLevel> = {
@@ -41,7 +41,8 @@ export function toAnalysisError(error: unknown): AnalysisError {
     if (error.status === 401 || error.status === 403) return new AnalysisError("not_configured", `Gemini HTTP ${error.status} (API key rejected)`);
     if (error.status === 404) return new AnalysisError("not_configured", "Gemini HTTP 404 (model not found)");
     if (error.status === 400 && /api key/i.test(error.message)) return new AnalysisError("not_configured", "Gemini HTTP 400 (invalid API key)");
-    return new AnalysisError("ai_unavailable", `Gemini HTTP ${error.status}`);
+    // 5xx (overloaded / timed out on Google's side) may work on a retry; other 4xx won't.
+    return new AnalysisError("ai_unavailable", `Gemini HTTP ${error.status}`, { retryable: error.status >= 500 });
   }
   const name = error instanceof Error ? error.name : "";
   const message = error instanceof Error ? error.message : "";
@@ -64,7 +65,7 @@ export function createGeminiGenerate(config: { apiKey: string; model: string; th
           responseJsonSchema: req.responseSchema,
           maxOutputTokens: MAX_OUTPUT_TOKENS,
           thinkingConfig: { thinkingLevel: THINKING_LEVELS[config.thinkingLevel] ?? ThinkingLevel.MINIMAL },
-          httpOptions: { timeout: CALL_TIMEOUT_MS },
+          httpOptions: { timeout: req.timeoutMs ?? CALL_TIMEOUT_MS },
         },
       });
       const u = response.usageMetadata;

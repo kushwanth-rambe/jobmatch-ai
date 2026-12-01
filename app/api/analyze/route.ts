@@ -1,7 +1,7 @@
 import { handleAnalyzeRequest } from "@/lib/analysis/handler";
 import { createGeminiGenerate, readGeminiConfig } from "@/lib/server/gemini";
 
-/** Two Gemini calls at most (25 s each) fit inside this limit. */
+/** The retry policy in lib/analysis/run.ts keeps all Gemini calls within 50 s, inside this limit. */
 export const maxDuration = 60;
 
 /** POST /api/analyze — runs one JobMatch analysis on the server. */
