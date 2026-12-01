@@ -37,6 +37,8 @@ export function aiReply(overrides: Partial<AiAnalysis> = {}): AiAnalysis {
       seniority: "Mid",
       required_years_min: 4,
       required_years_max: null,
+      required_years_scope: "total",
+      required_role: null,
     },
     requirements: [
       { requirement: "SQL", category: "skill", importance: "must_have", jd_evidence: "Strong SQL skills and experience analysing data", status: "matched", profile_evidence: "SQL", note: null },
@@ -45,7 +47,7 @@ export function aiReply(overrides: Partial<AiAnalysis> = {}): AiAnalysis {
       { requirement: "Roadmap ownership", category: "experience", importance: "must_have", jd_evidence: "Experience owning a product roadmap", status: "unproven", profile_evidence: "Requirements gathering", note: "Roadmap ownership is not stated." },
       { requirement: "Amplitude or Mixpanel", category: "tool", importance: "nice_to_have", jd_evidence: "Experience with Amplitude or Mixpanel is a plus", status: "missing", profile_evidence: null, note: "Not in your profile." },
     ],
-    experience_alignment: { status: "meets", explanation: "The role asks for 4+ years; your profile shows 6 years." },
+    experience_alignment: { status: "meets", role_evidence: null, explanation: "The role asks for 4+ years; your profile shows 6 years." },
     location_alignment: { status: "aligned", explanation: "Hybrid in Bengaluru matches your preferences." },
     to_clarify: [
       { requirement: "Related role", reason: "It is unclear which roles count as related.", suggested_question: "Would business analysis experience count as a related role?" },

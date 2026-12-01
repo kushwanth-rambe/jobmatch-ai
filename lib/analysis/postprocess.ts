@@ -2,8 +2,12 @@
  * App-code checks applied to every AI reply before it is shown (spec §6.5).
  * The AI classifies; this code verifies and decides the headline:
  *   - drops requirements that don't come from the job description,
- *   - grounding check: a "matched" item must cite words found in the profile,
- *     otherwise it is moved to "unproven" (never invent qualifications),
+ *   - evidence checks: a "matched" item must cite words found in the profile that
+ *     relate to the requirement (else "unproven"); an "unproven" item must cite words
+ *     found in the profile (else "missing"); a "missing" item that names a listed
+ *     skill becomes "unproven" (never "matched"),
+ *   - experience: total years are compared in code, and years asked in a specific role
+ *     only count when the profile shows that role (total years are never role experience),
  *   - removes hiring-prediction wording and suitability verdicts ("You are a strong fit"),
  *   - calculates Strong / Partial / Limited alignment from the counts.
  */
@@ -63,18 +67,58 @@ export const GROUNDING_THRESHOLD = 0.6;
 /**
  * True when the cited evidence really comes from the profile: most of its
  * meaningful words (≥ 60%) must appear in the profile's skills, highlights or current role.
+ * A bare number of years ("6 years") is never evidence on its own: total years say
+ * nothing about a specific skill or role (experience is checked separately).
  */
 export function isGrounded(evidence: string | null, profile: Omit<Profile, "updatedAt">, profileTokens = profileEvidenceTokens(profile)): boolean {
   if (!evidence || !evidence.trim()) return false;
   const tokens = meaningfulTokens(evidence);
-  if (tokens.size > 0) {
-    let found = 0;
-    for (const t of tokens) if (profileTokens.has(t)) found += 1;
-    if (found / tokens.size >= GROUNDING_THRESHOLD) return true;
+  if (tokens.size === 0) return false;
+  let found = 0;
+  for (const t of tokens) if (profileTokens.has(t)) found += 1;
+  return found / tokens.size >= GROUNDING_THRESHOLD;
+}
+
+/** Small groups of tools/terms that count as the same thing for the relevance check. */
+const EQUIVALENT_GROUPS = [
+  ["dashboard", "dashboards", "tableau", "power", "looker", "visualisation", "visualization", "bi"],
+  ["backlog", "jira"],
+  ["experiment", "experiments", "experimentation", "testing", "tests"],
+  ["spreadsheet", "spreadsheets", "excel", "sheets"],
+];
+
+function wordsRelate(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a))) return true; // "postgresql" ~ "sql"
+  if (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4)) return true; // "analyst" ~ "analysis"
+  return EQUIVALENT_GROUPS.some((g) => g.includes(a) && g.includes(b));
+}
+
+/**
+ * True when the evidence is about the requirement: at least one meaningful word of the
+ * evidence relates to a word of the requirement (or its quote from the JD).
+ * Catches "matched" items backed by a general background line instead of the skill itself.
+ */
+export function isRelevant(evidence: string | null, requirementText: string): boolean {
+  if (!evidence) return false;
+  const ev = meaningfulTokens(evidence);
+  const rq = meaningfulTokens(requirementText);
+  for (const a of ev) for (const b of rq) if (wordsRelate(a, b)) return true;
+  return false;
+}
+
+const escapeRegExp = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A profile skill named in the requirement or its JD quote (whole words, case-insensitive), if any. */
+export function listedSkillIn(text: string, skills: string[]): string | null {
+  const hay = text.toLowerCase();
+  for (const skill of skills) {
+    const s = skill.trim().toLowerCase();
+    if (s.length < 2) continue;
+    const pattern = escapeRegExp(s).replace(/\s*\/\s*/g, "\\s*/\\s*").replace(/\s+/g, "\\s+");
+    if (new RegExp(`(?<![a-z0-9])${pattern}(?![a-z0-9])`, "i").test(hay)) return skill.trim();
   }
-  // "6 years" style evidence is grounded when it matches the profile's years.
-  const years = evidence.match(/(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b/i);
-  return years !== null && Number(years[1]) === profile.yearsExperience;
+  return null;
 }
 
 const PREDICTION_PATTERN =
@@ -84,6 +128,8 @@ const PREDICTION_PATTERN =
 export function containsPrediction(text: string): boolean {
   return PREDICTION_PATTERN.test(text);
 }
+
+const lowerFirst = (t: string) => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
 
 export function truncate(text: string, max: number): string {
   const t = text.replace(/\s+/g, " ").trim();
@@ -151,9 +197,76 @@ export function removeVerdicts(text: string): string {
  * the fallback if it contains prediction language or nothing useful is left.
  */
 function safeCommentary(text: string | null | undefined, max: number, fallback: string): string {
-  const t = truncate(removeVerdicts((text ?? "").replace(/\s+/g, " ").trim()), max);
+  const t = truncate(softenGapWording(removeVerdicts((text ?? "").replace(/\s+/g, " ").trim())), max);
   if (!t || containsPrediction(t) || containsVerdict(t)) return fallback;
   return t;
+}
+
+/**
+ * "You lack X" / "you don't have X" → "your profile doesn't show X".
+ * The app only knows what the profile shows, not what the person can do.
+ */
+export function softenGapWording(text: string): string {
+  return text
+    .replace(/\byou (?:currently )?(?:lack|are lacking)\b/gi, (m) => (m[0] === "Y" ? "Your profile doesn't show" : "your profile doesn't show"))
+    .replace(/\byou (?:do not|don't) (?:have|possess)\b/gi, (m) => (m[0] === "Y" ? "Your profile doesn't show" : "your profile doesn't show"));
+}
+
+/** Sentences that say the experience requirement is met. */
+export const EXPERIENCE_MET_CLAIM =
+  /\b(?:meet|meets|exceed|exceeds|exceeding|fall|falls|fit|fits|within|satisf\w*|possess)\b[^.!?]*\b(?:years?|experience requirement|level of experience|experience level)\b|\byears?\b[^.!?]*\b(?:meet|meets|exceed|exceeds|exceeding|within)\b/i;
+/** Sentences that say the experience requirement is not met. */
+export const EXPERIENCE_SHORT_CLAIM = /\b(?:fewer|less|short of|falls? short|below|not enough|lack\w*)\b[^.!?]*\byears?\b|\byears?\b[^.!?]*\b(?:fewer|short|below)\b/i;
+
+/** Removes sentences matching a pattern; returns "" if nothing is left. */
+function removeSentencesMatching(text: string, pattern: RegExp): string {
+  const parts = text.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+  return parts.filter((x) => !pattern.test(x)).join(" ").trim();
+}
+
+export type ExperienceDecision = { status: ExperienceStatus; explanation: string | null; corrected: boolean };
+
+const fmtYears = (n: number) => `${n} ${n === 1 ? "year" : "years"}`;
+
+/**
+ * Experience status decided by app code (P1 of the matching audit):
+ *  - total years: compared with the profile's total years;
+ *  - years in a specific role: only met when the profile shows that role (a quote from the
+ *    profile, or the current role, that relates to the role asked). Total years alone never count.
+ * `explanation` is null when the AI's own explanation can be kept.
+ */
+export function decideExperience(ai: AiAnalysis, profile: Omit<Profile, "updatedAt">, profileTokens = profileEvidenceTokens(profile)): ExperienceDecision {
+  const aiStatus = ai.experience_alignment.status;
+  const { required_years_min: min, required_years_max: max, required_years_scope: scope, required_role: role } = ai.job;
+  const years = profile.yearsExperience;
+  if (min === null && max === null) return { status: aiStatus, explanation: null, corrected: false };
+  const asked = min !== null && max !== null && max !== min ? `${min}–${max} years` : min !== null ? `${min}+ years` : `up to ${fmtYears(max!)}`;
+  const decide = (status: ExperienceStatus, explanation: string): ExperienceDecision =>
+    status === aiStatus ? { status, explanation: null, corrected: false } : { status, explanation, corrected: true };
+
+  if (scope === "role_specific" && role && role.trim()) {
+    const quote = ai.experience_alignment.role_evidence;
+    const roleShown =
+      (isGrounded(quote, profile, profileTokens) && isRelevant(quote, role)) || isRelevant(profile.currentRole, role);
+    if (!roleShown) {
+      return decide(
+        "below",
+        `The job asks for ${asked} of ${role.trim()} experience. Your profile shows ${fmtYears(years)} of experience in total, but doesn't show ${role.trim()} experience.`,
+      );
+    }
+    if (min !== null && years < min) {
+      return decide("below", `The job asks for ${asked} of ${role.trim()} experience; your profile shows ${fmtYears(years)} of experience in total.`);
+    }
+    // Role shown and enough years in total: the AI's reading of the role years is kept.
+    if (aiStatus === "not_specified") return decide("meets", `The job asks for ${asked} of ${role.trim()} experience; your profile shows ${role.trim()} experience and ${fmtYears(years)} in total.`);
+    return { status: aiStatus, explanation: null, corrected: false };
+  }
+
+  // Total (or unspecified scope with a number): a plain comparison.
+  if (min !== null && years < min) return decide("below", `The job asks for ${asked} of experience; your profile shows ${fmtYears(years)}.`);
+  if (max !== null && years > max) return decide("exceeds", `The job asks for ${asked} of experience; your profile shows ${fmtYears(years)}.`);
+  if (aiStatus === "meets" || aiStatus === "exceeds") return { status: aiStatus, explanation: null, corrected: false };
+  return decide("meets", `The job asks for ${asked} of experience; your profile shows ${fmtYears(years)}.`);
 }
 
 /** The documented alignment rule (spec §6.5). Same counts → same level, always. */
@@ -178,6 +291,7 @@ export function postProcess(
   const profileTokens = profileEvidenceTokens(ctx.profile);
   const seen = new Set<string>();
   let groundingDowngrades = 0;
+  const checks = { matchedToUnproven: 0, unprovenToMissing: 0, missingToUnproven: 0, experienceCorrected: 0 };
   const requirements: Requirement[] = [];
 
   for (const r of ai.requirements) {
@@ -192,17 +306,41 @@ export function postProcess(
     let profileEvidence = r.profile_evidence ? truncate(r.profile_evidence, LIMITS.profileEvidence) : null;
     let note = r.note;
     const grounded = isGrounded(profileEvidence, ctx.profile, profileTokens);
+    const requirementText = `${r.requirement} ${r.jd_evidence}`;
 
     if (status === "matched" && !grounded) {
-      // Anti-hallucination rule (AC-A2).
+      // Anti-hallucination rule (AC-A2): the evidence isn't in the profile.
       status = "unproven";
       groundingDowngrades += 1;
+      checks.matchedToUnproven += 1;
       note = "Not clearly shown in your profile. If you have this experience, add it to your profile and analyse again.";
       profileEvidence = null;
-    } else if (status !== "matched" && profileEvidence && !grounded) {
-      profileEvidence = null; // never show "evidence" that isn't in the profile
+    } else if (status === "matched" && !isRelevant(profileEvidence, requirementText)) {
+      // The evidence is in the profile but isn't about this requirement (e.g. a general background line).
+      status = "unproven";
+      groundingDowngrades += 1;
+      checks.matchedToUnproven += 1;
+      note = `Your profile shows related experience, but doesn't clearly show ${lowerFirst(truncate(r.requirement, LIMITS.requirement))}.`;
+    } else if (status === "unproven" && !grounded) {
+      // "Unproven" means related experience IS shown — without evidence from the profile it is missing.
+      status = "missing";
+      checks.unprovenToMissing += 1;
+      profileEvidence = null;
+      note = null;
     }
-    if (status === "missing") profileEvidence = null;
+    if (status === "missing") {
+      profileEvidence = null;
+      const skill = listedSkillIn(requirementText, ctx.profile.skills);
+      if (skill) {
+        // A skill on the profile is never "missing"; the app doesn't upgrade it to "matched" on its own.
+        status = "unproven";
+        checks.missingToUnproven += 1;
+        profileEvidence = skill;
+        note = `Your profile lists “${skill}”, but doesn't show the specifics asked for here. Add details to your highlights if you have them.`;
+      } else if (r.category === "education" || r.category === "certification") {
+        note = "Your profile doesn't include education or certifications — check this yourself.";
+      }
+    }
 
     requirements.push({
       id: `r${requirements.length + 1}`,
@@ -215,12 +353,21 @@ export function postProcess(
       note:
         status === "matched"
           ? null
-          : safeCommentary(note, LIMITS.note, status === "missing" ? "Not shown in your profile." : "Related experience, but not explicitly shown in your profile."),
+          : safeCommentary(
+              note,
+              LIMITS.note,
+              status === "missing"
+                ? "Not mentioned in your profile. If you have this, add it to your profile and analyse again."
+                : "Your profile shows related experience, but not this exactly.",
+            ),
     });
     if (requirements.length >= MAX_REQUIREMENTS) break;
   }
 
   if (requirements.length === 0) return { ok: false, reason: "not_job_description" };
+
+  const experience = decideExperience(ai, ctx.profile, profileTokens);
+  if (experience.corrected) checks.experienceCorrected += 1;
 
   const must = requirements.filter((r) => r.importance === "must_have");
   const nice = requirements.filter((r) => r.importance === "nice_to_have");
@@ -228,7 +375,12 @@ export function postProcess(
   const mustHaveMatched = countMatched(must);
   const niceToHaveMatched = countMatched(nice);
   const basis = must.length > 0 ? must : requirements;
-  const level = alignmentLevel(countMatched(basis), basis.length, ai.experience_alignment.status);
+  const level = alignmentLevel(countMatched(basis), basis.length, experience.status);
+
+  // The summary must agree with the experience status decided above.
+  let aiSummary = ai.summary;
+  if (experience.status === "below") aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_MET_CLAIM);
+  else if (experience.status === "meets" || experience.status === "exceeds") aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_SHORT_CLAIM);
 
   const fallbackSummary =
     must.length > 0
@@ -251,8 +403,9 @@ export function postProcess(
       },
       requirements,
       experienceAlignment: {
-        status: ai.experience_alignment.status,
-        explanation: safeCommentary(ai.experience_alignment.explanation, LIMITS.explanation, "Compare the experience asked for with your profile."),
+        status: experience.status,
+        explanation:
+          experience.explanation ?? safeCommentary(ai.experience_alignment.explanation, LIMITS.explanation, "Compare the experience asked for with your profile."),
       },
       locationAlignment: {
         status: ai.location_alignment.status,
@@ -266,13 +419,14 @@ export function postProcess(
           reason: safeCommentary(c.reason, LIMITS.clarify, "Not explained in the job description."),
           suggestedQuestion: safeCommentary(c.suggested_question, LIMITS.clarify, "Could you tell me more about this requirement?"),
         })),
-      summary: safeCommentary(ai.summary, LIMITS.summary, fallbackSummary),
+      summary: safeCommentary(aiSummary, LIMITS.summary, fallbackSummary),
       alignmentLevel: level,
       mustHaveMatched,
       mustHaveTotal: must.length,
       niceToHaveMatched,
       niceToHaveTotal: nice.length,
       groundingDowngrades,
+      checks,
       model: ctx.model,
       promptVersion: ctx.promptVersion,
       analysedAt: (ctx.now ?? new Date()).toISOString(),

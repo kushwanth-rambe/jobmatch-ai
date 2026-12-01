@@ -1,0 +1,20 @@
+Growth Product Manager — Fictional company: Brightpath Learning (fictional)
+Location: Bengaluru, India (hybrid, 3 days in office)
+
+Brightpath Learning is an online learning platform for working professionals. We are hiring a Growth Product Manager to own activation and retention for our mobile app.
+
+What you will do
+- Own the growth roadmap for activation and retention.
+- Design and analyse experiments with our data team.
+- Work with engineering, design and marketing to ship improvements every sprint.
+
+Requirements
+- 5+ years of product management experience, ideally in consumer apps.
+- Strong SQL skills to explore product data independently.
+- Experience designing and running A/B tests.
+- Experience owning and prioritising a product roadmap.
+- Excellent stakeholder management.
+
+Nice to have
+- Experience with Amplitude or Mixpanel.
+- Experience in edtech.

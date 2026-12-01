@@ -53,12 +53,13 @@ describe("grounding check — never invent qualifications (AC-A2)", () => {
   it("accepts evidence copied from the profile", () => {
     assert.ok(isGrounded("Stakeholder management", PROFILE));
     assert.ok(isGrounded("ran A/B tests with the growth team", PROFILE));
-    assert.ok(isGrounded("6 years", PROFILE));
   });
   it("rejects evidence that is not in the profile", () => {
     assert.equal(isGrounded("Python and machine learning", PROFILE), false);
     assert.equal(isGrounded("Owned the product roadmap at a fintech", PROFILE), false);
     assert.equal(isGrounded("10 years", PROFILE), false);
+    // Total years are never evidence for a skill or role (matching audit P1).
+    assert.equal(isGrounded("6 years", PROFILE), false);
     assert.equal(isGrounded(null, PROFILE), false);
   });
   it("moves an AI 'matched' item without real profile evidence to 'unproven'", () => {
@@ -102,7 +103,7 @@ describe("no hiring predictions (AC-A4)", () => {
     assert.match(a.summary, /3 of 4 must-have requirements/);
   });
   it("cleans prediction wording in explanations and notes too", () => {
-    const reply = aiReply({ experience_alignment: { status: "meets", explanation: "Good odds given 6 years." } });
+    const reply = aiReply({ experience_alignment: { status: "meets", role_evidence: null, explanation: "Good odds given 6 years." } });
     const a = ok(postProcess(reply, ctx));
     assert.equal(containsPrediction(a.experienceAlignment.explanation), false);
   });
@@ -331,7 +332,7 @@ describe("no suitability verdicts (\"You are a strong fit\")", () => {
     const base = aiReply();
     const a = run({
       requirements: base.requirements.map((r) => (r.status === "matched" ? r : { ...r, note: "You are not a good fit here." })),
-      experience_alignment: { status: "meets", explanation: "You are well suited to the level asked." },
+      experience_alignment: { status: "meets", role_evidence: null, explanation: "You are well suited to the level asked." },
       location_alignment: { status: "aligned", explanation: "A perfect match for your location. Hybrid in Bengaluru." },
       to_clarify: [{ requirement: "Related role", reason: "You are a strong candidate anyway.", suggested_question: "Should I apply now?" }],
     });

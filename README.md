@@ -27,7 +27,10 @@ Public job-URL fetching is planned for M5; M2 uses pasted job descriptions only.
 1. The browser checks for a saved result for the same profile + job description (no API call if found).
 2. Otherwise it sends the profile and job description to `/api/analyze`.
 3. The server makes **one** Gemini call with a strict JSON output format (retrying once only if the reply is unusable).
-4. App code — not the AI — then checks the result: every "matching" skill must be backed by words from the profile (otherwise it is marked *unproven*), hiring-prediction wording is removed, and the Strong / Partial / Limited level is calculated from the counts.
+4. App code — not the AI — then checks the result:
+   - every "matching" skill must be backed by words from the profile that are about that skill (otherwise it is marked *unproven*); an *unproven* item must quote related experience from the profile (otherwise it is *missing*); a skill on the profile is never shown as *missing*;
+   - experience is decided in code: total years are compared numerically, and years asked in a specific role (e.g. "5+ years of product management") only count when the profile shows that role — total years are never treated as role experience;
+   - hiring-prediction and "strong fit" verdict wording is removed, and the Strong / Partial / Limited level is calculated from the counts.
 5. The result and the original job description are saved in the browser only.
 
 The analysis compares the profile with the job description. It never predicts hiring success.
@@ -93,6 +96,16 @@ npm run build
 
 ```bash
 npm run check:live
+```
+
+To measure matching accuracy on the fictional golden set (16 cases with expected results, see [`tests/fixtures/golden/README.md`](./tests/fixtures/golden/README.md)):
+
+```bash
+GOLDEN_RUNS=3 GOLDEN_OUT=golden-results.json npm run check:golden
+```
+
+```bash
+node scripts/golden-evaluate.mts golden-results.json
 ```
 
 ## Project structure

@@ -71,6 +71,8 @@ export type Analysis = {
   niceToHaveTotal: number;
   /** How many AI "matched" items the grounding check moved to "unproven". */
   groundingDowngrades: number;
+  /** How often app code corrected the AI (counts only; added in prompt m2-v3). */
+  checks?: { matchedToUnproven: number; unprovenToMissing: number; missingToUnproven: number; experienceCorrected: number };
   model: string;
   promptVersion: string;
   analysedAt: string;

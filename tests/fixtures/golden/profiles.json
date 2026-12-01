@@ -1,0 +1,60 @@
+{
+  "ba": {
+    "note": "Career switcher: 6 years of business analysis, no product management role. Same profile as scripts/live-check.mts.",
+    "currentRole": "Senior Business Analyst",
+    "targetRole": "Product Manager",
+    "yearsExperience": 6,
+    "skills": ["SQL", "Jira", "Confluence", "Stakeholder management", "Requirements gathering", "User stories", "A/B testing", "Excel", "Process mapping", "Agile / Scrum"],
+    "preferredLocations": ["Bengaluru", "Pune"],
+    "workModes": ["hybrid", "remote"],
+    "experienceHighlights": "6 years as a business analyst in fintech and e-commerce. Led requirements and UAT for a payments app used by 2 million customers. Ran A/B tests on checkout with the growth team. Wrote user stories and acceptance criteria and supported backlog refinement for two Scrum teams."
+  },
+  "pm": {
+    "note": "Experienced product manager (role-specific experience shown).",
+    "currentRole": "Product Manager",
+    "targetRole": "Senior Product Manager",
+    "yearsExperience": 6,
+    "skills": ["Product roadmap", "SQL", "A/B testing", "Stakeholder management", "Jira", "User research", "Amplitude"],
+    "preferredLocations": ["Bengaluru"],
+    "workModes": ["hybrid"],
+    "experienceHighlights": "6 years as a product manager at a consumer fintech app. Owned the checkout roadmap and prioritised it with engineering. Ran pricing experiments. Worked with engineers on payment APIs."
+  },
+  "data": {
+    "note": "Data analyst; skills phrased differently from the JD (PostgreSQL for SQL; Python only in highlights).",
+    "currentRole": "Data Analyst",
+    "targetRole": "Senior Data Analyst",
+    "yearsExperience": 8,
+    "skills": ["PostgreSQL", "Tableau", "Excel", "Stakeholder management", "Data visualisation"],
+    "preferredLocations": ["Pune"],
+    "workModes": ["remote"],
+    "experienceHighlights": "8 years in analytics across retail and logistics. Built Python notebooks for weekly sales analysis. Presented delivery performance findings to regional operations leaders."
+  },
+  "aipm_target": {
+    "note": "Wants to become an AI PM but shows no AI or PM experience: target role must not count as evidence.",
+    "currentRole": "Business Analyst",
+    "targetRole": "AI Product Manager",
+    "yearsExperience": 5,
+    "skills": ["SQL", "Jira", "Requirements gathering", "Stakeholder management"],
+    "preferredLocations": ["Bengaluru"],
+    "workModes": ["hybrid"]
+  },
+  "minimal": {
+    "note": "Minimal profile: three skills, no highlights.",
+    "currentRole": "Operations Coordinator",
+    "targetRole": "Product Owner",
+    "yearsExperience": 3,
+    "skills": ["Excel", "Scheduling", "Vendor management"],
+    "preferredLocations": ["Pune"],
+    "workModes": ["onsite"]
+  },
+  "senior": {
+    "note": "Very senior product leader applying to a junior role.",
+    "currentRole": "Director of Product",
+    "targetRole": "Product Manager",
+    "yearsExperience": 15,
+    "skills": ["Product strategy", "Product roadmap", "SQL", "A/B testing", "Stakeholder management", "Jira", "User stories", "Team leadership"],
+    "preferredLocations": ["Bengaluru"],
+    "workModes": ["hybrid"],
+    "experienceHighlights": "15 years in product management, including 8 years leading product manager teams at e-commerce companies. Wrote user stories and ran user interviews early in my career."
+  }
+}

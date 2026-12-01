@@ -17,6 +17,7 @@ export const IMPORTANCE = ["must_have", "nice_to_have"] as const;
 export const STATUSES = ["matched", "unproven", "missing"] as const;
 export const EXPERIENCE_STATUSES = ["below", "meets", "exceeds", "not_specified"] as const;
 export const LOCATION_STATUSES = ["aligned", "partial", "not_aligned", "unclear"] as const;
+export const YEARS_SCOPES = ["total", "role_specific", "not_specified"] as const;
 
 export const aiRequirementSchema = z.object({
   requirement: text.describe("Short name of the requirement, max 80 chars."),
@@ -24,8 +25,8 @@ export const aiRequirementSchema = z.object({
   importance: z.enum(IMPORTANCE),
   jd_evidence: text.describe("Short quote from the JOB DESCRIPTION, max 150 chars."),
   status: z.enum(STATUSES),
-  profile_evidence: nullableText.describe("Exact words copied from the PROFILE; null if missing."),
-  note: nullableText.describe("For unproven/missing: one neutral sentence, max 120 chars."),
+  profile_evidence: nullableText.describe("Exact words copied from the PROFILE that show THIS requirement; null if missing."),
+  note: nullableText.describe("For unproven/missing: one neutral sentence saying what the profile does and does not show, max 120 chars."),
 });
 
 export const aiAnalysisSchema = z.object({
@@ -38,10 +39,15 @@ export const aiAnalysisSchema = z.object({
     seniority: nullableText,
     required_years_min: z.number().nullable(),
     required_years_max: z.number().nullable(),
+    required_years_scope: z
+      .enum(YEARS_SCOPES)
+      .describe("total = years of experience in general; role_specific = years in a named role or function; not_specified = no years asked."),
+    required_role: nullableText.describe("For role_specific: the role or function the years must be in, e.g. \"product management\". Include alternatives the JD accepts."),
   }),
   requirements: z.array(aiRequirementSchema),
   experience_alignment: z.object({
     status: z.enum(EXPERIENCE_STATUSES),
+    role_evidence: nullableText.describe("For role_specific years: exact words from the PROFILE showing experience in required_role; null if the PROFILE does not show it."),
     explanation: text,
   }),
   location_alignment: z.object({

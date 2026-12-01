@@ -1,0 +1,19 @@
+Senior Data Analyst — Fictional company: Ridgeway Logistics (fictional)
+Location: Pune, India (remote within India)
+
+Ridgeway Logistics moves freight for 2,000 retailers. Our analytics team helps operations and sales leaders make decisions with reliable data. We are looking for a Senior Data Analyst to own reporting for our delivery network.
+
+Responsibilities
+- Build and maintain dashboards for delivery performance.
+- Write complex queries to answer questions from operations leaders.
+- Present findings and recommendations to senior stakeholders.
+
+Requirements
+- 7+ years of professional experience.
+- Advanced SQL skills.
+- Experience using Python for data analysis.
+- Experience building dashboards in Tableau or Power BI.
+- Strong stakeholder management and communication skills.
+
+Preferred
+- Experience in logistics or supply chain.

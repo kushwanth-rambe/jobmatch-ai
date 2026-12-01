@@ -1,0 +1,18 @@
+Associate Product Manager — Fictional company: Lumina Health (fictional)
+Location: Bengaluru, India (hybrid)
+
+Lumina Health builds appointment booking software for clinics. Our Associate Product Manager programme is for early-career product people who want to learn by shipping. You will join a squad working on the patient booking flow.
+
+What you will do
+- Write user stories and acceptance criteria with your product lead.
+- Run user interviews and summarise findings.
+- Track feature adoption with simple dashboards.
+
+Requirements
+- 0–2 years of experience in product, analysis, consulting or a related field.
+- Experience writing user stories or requirements.
+- Basic SQL or spreadsheet skills.
+- Clear written communication.
+
+Nice to have
+- Interest in healthcare technology.

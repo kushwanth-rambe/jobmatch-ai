@@ -97,6 +97,7 @@ export async function handleAnalyzeRequest(request: Request, deps: AnalyzeDeps):
       costUsd: cost,
       requirements: analysis.requirements.length,
       groundingDowngrades: analysis.groundingDowngrades,
+      ...analysis.checks,
       alignment: analysis.alignmentLevel,
     });
     return Response.json({ analysis, meta: { model: deps.model, calls, usage, costUsd: cost } });
