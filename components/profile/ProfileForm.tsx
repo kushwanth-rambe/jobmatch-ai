@@ -308,8 +308,8 @@ function ProfileForm({ saved }: { saved: Profile | null }) {
               <>
                 <textarea
                   {...p}
-                  rows={4}
-                  placeholder="e.g. Led requirements for a payments app; ran A/B tests with the growth team"
+                  rows={5}
+                  placeholder="e.g. Improved a mobile app experience, supported a product launch, or ran A/B tests with the growth team. Include only achievements that are true for you."
                   value={draft.experienceHighlights}
                   onChange={(e) => update("experienceHighlights", e.target.value)}
                   onBlur={() => touch("experienceHighlights")}
