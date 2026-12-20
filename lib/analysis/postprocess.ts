@@ -414,11 +414,11 @@ export function postProcess(
   // The summary must agree with the experience status decided above.
   let aiSummary = ai.summary;
   if (experience.status === "below") aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_MET_CLAIM);
+  else if (experience.status === "meets" || experience.status === "exceeds") aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_SHORT_CLAIM);
   // Relevant experience not shown, but enough years in total: don't say there are too few years.
   if (experience.basis === "role_not_demonstrated" && (ai.job.required_years_min ?? 0) <= ctx.profile.yearsExperience) {
     aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_SHORT_CLAIM);
   }
-  else if (experience.status === "meets" || experience.status === "exceeds") aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_SHORT_CLAIM);
 
   const fallbackSummary =
     must.length > 0
