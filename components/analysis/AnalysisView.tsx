@@ -126,16 +126,21 @@ function AnalysisResult({ opportunity, reused }: { opportunity: Opportunity; reu
         </Section>
 
         <Section title="Experience alignment" icon="↔">
-          <StatusLine label={EXPERIENCE_LABEL[a.experienceAlignment.status]} />
+          <StatusLine label={experienceLabel(a)} />
           <p className="mt-2 text-sm text-muted">{a.experienceAlignment.explanation}</p>
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:max-w-md">
             <div className="rounded-lg bg-surface-muted px-3 py-2">
               <dt className="text-subtle">Job asks for</dt>
-              <dd className="font-medium">{yearsAsked(a)}</dd>
+              <dd className="font-medium">
+                {yearsAsked(a)}
+                {roleNotDemonstrated(a) && " relevant experience"}
+              </dd>
             </div>
             <div className="rounded-lg bg-surface-muted px-3 py-2">
               <dt className="text-subtle">Your profile</dt>
-              <dd className="font-medium">{p.yearsExperience} years</dd>
+              <dd className="font-medium">
+                {p.yearsExperience} years{roleNotDemonstrated(a) && " in total"}
+              </dd>
             </div>
           </dl>
         </Section>
@@ -232,8 +237,11 @@ function SummaryCard({ analysis: a }: { analysis: Analysis }) {
         <div className="mt-2 space-y-2 text-muted">
           <p>
             The alignment level is calculated by JobMatch&apos;s own rule, not by the AI: {basisMatched} of {basisTotal}{" "}
-            {basisName} are shown in your profile, and your experience is{" "}
-            {EXPERIENCE_LABEL[a.experienceAlignment.status].toLowerCase()}.
+            {basisName} are shown in your profile, and{" "}
+            {roleNotDemonstrated(a)
+              ? "relevant experience isn't clearly shown"
+              : `your experience is ${EXPERIENCE_LABEL[a.experienceAlignment.status].toLowerCase()}`}
+            .
           </p>
           <ul className="list-disc space-y-1 pl-5">
             <li>
@@ -333,6 +341,15 @@ function RequirementItem({ r }: { r: Requirement }) {
 
 function StatusLine({ label }: { label: string }) {
   return <p className="font-medium">{label}</p>;
+}
+
+/** The job asks for years in a specific role that the profile doesn't clearly show (not a shortfall in total years). */
+function roleNotDemonstrated(a: Analysis): boolean {
+  return a.experienceAlignment.basis === "role_not_demonstrated";
+}
+
+function experienceLabel(a: Analysis): string {
+  return roleNotDemonstrated(a) ? "Relevant experience not clearly shown" : EXPERIENCE_LABEL[a.experienceAlignment.status];
 }
 
 function yearsAsked(a: Analysis): string {

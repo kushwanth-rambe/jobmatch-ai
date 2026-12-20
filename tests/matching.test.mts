@@ -57,7 +57,8 @@ describe("P1 — total experience is never role-specific experience", () => {
     const d = decideExperience(ai, PROFILE);
     assert.equal(d.status, "below");
     assert.equal(d.corrected, true);
-    assert.match(d.explanation!, /6 years of experience in total, but doesn't show product management experience/);
+    assert.match(d.explanation!, /6 years of total professional experience, but it doesn't clearly show 5\+ years of relevant experience \(product management\)/);
+    assert.equal(d.basis, "role_not_demonstrated");
   });
   it("role-specific years, profile shows the role → the AI's 'meets' is kept", () => {
     const ai = withExperience(

@@ -59,7 +59,16 @@ export type Analysis = {
     requiredYearsMax: number | null;
   };
   requirements: Requirement[];
-  experienceAlignment: { status: ExperienceStatus; explanation: string };
+  experienceAlignment: {
+    status: ExperienceStatus;
+    explanation: string;
+    /**
+     * Set when the job asks for years in a specific role and the profile doesn't clearly show
+     * that role: the status is "below" because relevant experience isn't demonstrated, not
+     * because total experience is too short. Absent on analyses saved before Dec 2026.
+     */
+    basis?: "role_not_demonstrated";
+  };
   locationAlignment: { status: LocationStatus; explanation: string };
   toClarify: { requirement: string; reason: string; suggestedQuestion: string }[];
   summary: string;

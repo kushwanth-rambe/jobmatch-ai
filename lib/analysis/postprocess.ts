@@ -232,9 +232,27 @@ function removeSentencesMatching(text: string, pattern: RegExp): string {
   return parts.filter((x) => !pattern.test(x)).join(" ").trim();
 }
 
-export type ExperienceDecision = { status: ExperienceStatus; explanation: string | null; corrected: boolean };
+export type ExperienceDecision = {
+  status: ExperienceStatus;
+  explanation: string | null;
+  corrected: boolean;
+  basis?: "role_not_demonstrated";
+};
 
 const fmtYears = (n: number) => `${n} ${n === 1 ? "year" : "years"}`;
+const withArticle = (role: string) => `${/^[aeiou]/i.test(role.trim()) ? "an" : "a"} ${role.trim()}`;
+
+/**
+ * Wording when the job asks for years in a specific role that the profile doesn't clearly show.
+ * Separates total experience from relevant experience, and doesn't treat the current role as
+ * irrelevant: whether it counts depends on responsibilities the profile may not describe.
+ */
+export function roleNotDemonstratedExplanation(asked: string, role: string, years: number, currentRole: string): string {
+  return (
+    `Your profile shows ${fmtYears(years)} of total professional experience, but it doesn't clearly show ${asked} of relevant experience (${role.trim()}). ` +
+    `Your experience as ${withArticle(currentRole)} may be relevant, depending on your responsibilities — if it included this kind of work, describe it in your experience highlights and analyse again.`
+  );
+}
 
 /**
  * Experience status decided by app code (P1 of the matching audit):
@@ -257,10 +275,13 @@ export function decideExperience(ai: AiAnalysis, profile: Omit<Profile, "updated
     const roleShown =
       (isGrounded(quote, profile, profileTokens) && isRelevant(quote, role)) || isRelevant(profile.currentRole, role);
     if (!roleShown) {
-      return decide(
-        "below",
-        `The job asks for ${asked} of ${role.trim()} experience. Your profile shows ${fmtYears(years)} of experience in total, but doesn't show ${role.trim()} experience.`,
-      );
+      // Always the app's own wording here (also when the AI agreed), so total and relevant experience aren't confused.
+      return {
+        status: "below",
+        explanation: roleNotDemonstratedExplanation(asked, role, years, profile.currentRole),
+        corrected: aiStatus !== "below",
+        basis: "role_not_demonstrated",
+      };
     }
     if (min !== null && years < min) {
       return decide("below", `The job asks for ${asked} of ${role.trim()} experience; your profile shows ${fmtYears(years)} of experience in total.`);
@@ -393,6 +414,10 @@ export function postProcess(
   // The summary must agree with the experience status decided above.
   let aiSummary = ai.summary;
   if (experience.status === "below") aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_MET_CLAIM);
+  // Relevant experience not shown, but enough years in total: don't say there are too few years.
+  if (experience.basis === "role_not_demonstrated" && (ai.job.required_years_min ?? 0) <= ctx.profile.yearsExperience) {
+    aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_SHORT_CLAIM);
+  }
   else if (experience.status === "meets" || experience.status === "exceeds") aiSummary = removeSentencesMatching(aiSummary, EXPERIENCE_SHORT_CLAIM);
 
   const fallbackSummary =
@@ -419,6 +444,7 @@ export function postProcess(
         status: experience.status,
         explanation:
           experience.explanation ?? safeCommentary(ai.experience_alignment.explanation, LIMITS.explanation, "Compare the experience asked for with your profile."),
+        ...(experience.basis ? { basis: experience.basis } : {}),
       },
       locationAlignment: {
         status: ai.location_alignment.status,
