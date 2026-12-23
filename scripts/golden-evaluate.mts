@@ -149,7 +149,8 @@ function evaluate(file: string) {
       m.statuses[q.status] += 1;
       const reqText = `${q.requirement} ${q.jdEvidence}`;
       if (q.status === "matched") m.matchedSupported.add(isGrounded(q.profileEvidence, p) && isRelevant(q.profileEvidence, reqText));
-      if (q.status === "missing") m.noFalseMissing.add(!listedSkillIn(reqText, p.skills));
+      // A listed skill doesn't prove a certification or degree, so those aren't counted as false "missing".
+      if (q.status === "missing" && q.category !== "education" && q.category !== "certification") m.noFalseMissing.add(!listedSkillIn(reqText, p.skills));
     }
     const texts = [
       a.summary,

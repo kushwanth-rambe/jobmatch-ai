@@ -34,7 +34,8 @@ const STOPWORDS = new Set(
   experience experienced years year skills skill knowledge ability abilities strong proven good great excellent solid
   work working worked team teams related relevant including include includes using use used etc plus preferred
   required requirement requirements must nice ideally least more other similar across level levels deep hands
-  understanding familiarity familiar demonstrated track record background role roles candidate ideal`
+  understanding familiarity familiar demonstrated track record background role roles candidate ideal
+  methodology methodologies framework frameworks`
     .split(/\s+/)
     .filter(Boolean),
 );
@@ -75,15 +76,51 @@ export function isGrounded(evidence: string | null, profile: Omit<Profile, "upda
   const tokens = meaningfulTokens(evidence);
   if (tokens.size === 0) return false;
   let found = 0;
-  for (const t of tokens) if (profileTokens.has(t) || sameWordFamily(t, profileTokens)) found += 1;
+  for (const t of tokens) if (profileTokens.has(t) || inSameWordFamily(t, profileTokens)) found += 1;
   return found / tokens.size >= GROUNDING_THRESHOLD;
 }
 
-/** "analysis" ~ "analyst", "management" ~ "manager": same 5-letter stem (both words at least 5 letters). */
-function sameWordFamily(word: string, profileTokens: Set<string>): boolean {
-  if (word.length < 5) return false;
-  const stem = word.slice(0, 5);
-  for (const p of profileTokens) if (p.length >= 5 && p.slice(0, 5) === stem) return true;
+/**
+ * Word families that name the same skill or role. Kept deliberately small and explicit:
+ * only forms that mean the same thing in a profile or job description.
+ * Related-but-different words stay distinct (analytics ≠ analysis, production ≠ product,
+ * marketing ≠ market, Jira ≠ Confluence).
+ */
+const WORD_FAMILIES: Record<string, string> = {
+  analyst: "analysis",
+  analysts: "analysis",
+  analyses: "analysis",
+  manager: "management",
+  managers: "management",
+  managing: "management",
+  developer: "development",
+  developers: "development",
+};
+
+const FAMILY_NAMES = new Set(Object.values(WORD_FAMILIES));
+
+/**
+ * Normal form of a word for skill matching: an explicit family (analyst → analysis), "-ship"
+ * removed (ownership → owner, leadership → leader), or a plural "s" removed (owners → owner).
+ */
+export function skillStem(word: string): string {
+  const w = word.toLowerCase();
+  if (WORD_FAMILIES[w]) return WORD_FAMILIES[w];
+  if (FAMILY_NAMES.has(w)) return w; // "analysis" itself, not a plural
+  if (w.endsWith("ships") && w.length > 8) return w.slice(0, -5);
+  if (w.endsWith("ship") && w.length > 7) return w.slice(0, -4);
+  if (w.endsWith("s") && !w.endsWith("ss") && w.length > 4) return w.slice(0, -1);
+  return w;
+}
+
+/** True when two words name the same skill: identical, or the same normal form (owner ~ ownership). */
+export function sameSkillWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  return a.length >= 3 && b.length >= 3 && skillStem(a) === skillStem(b);
+}
+
+function inSameWordFamily(word: string, profileTokens: Set<string>): boolean {
+  for (const p of profileTokens) if (sameSkillWord(word, p)) return true;
   return false;
 }
 
@@ -117,14 +154,34 @@ export function isRelevant(evidence: string | null, requirementText: string): bo
 
 const escapeRegExp = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** A profile skill named in the requirement or its JD quote (whole words, case-insensitive), if any. */
+const words = (text: string) => text.toLowerCase().split(/[^a-z0-9+#]+/).filter(Boolean);
+
+/** True when the words of `phrase` appear in `text`, in order and next to each other, allowing word families. */
+function containsPhrase(text: string[], phrase: string[]): boolean {
+  if (phrase.length === 0) return false;
+  for (let i = 0; i + phrase.length <= text.length; i++) {
+    if (phrase.every((w, j) => sameSkillWord(w, text[i + j]))) return true;
+  }
+  return false;
+}
+
+/**
+ * A profile skill named in the requirement or its JD quote, if any (case-insensitive, whole words).
+ * Accepts the same word family ("Product Owner" in "product ownership", "Business Analyst" in
+ * "business analysis"), and either side of a combined skill written with a spaced slash
+ * ("Agile / Scrum" covers "Agile methodology" and "Scrum framework"; "A/B testing" stays one skill).
+ */
 export function listedSkillIn(text: string, skills: string[]): string | null {
   const hay = text.toLowerCase();
+  const hayWords = words(text);
   for (const skill of skills) {
     const s = skill.trim().toLowerCase();
     if (s.length < 2) continue;
     const pattern = escapeRegExp(s).replace(/\s*\/\s*/g, "\\s*/\\s*").replace(/\s+/g, "\\s+");
     if (new RegExp(`(?<![a-z0-9])${pattern}(?![a-z0-9])`, "i").test(hay)) return skill.trim();
+    for (const part of s.split(/\s+\/\s+/)) {
+      if (containsPhrase(hayWords, words(part))) return skill.trim();
+    }
   }
   return null;
 }
@@ -364,7 +421,9 @@ export function postProcess(
     }
     if (status === "missing") {
       profileEvidence = null;
-      const skill = listedSkillIn(requirementText, ctx.profile.skills);
+      // A listed skill doesn't prove a certification or degree ("Scrum" ≠ "Certified Scrum Product Owner").
+      const credential = r.category === "education" || r.category === "certification";
+      const skill = credential ? null : listedSkillIn(requirementText, ctx.profile.skills);
       if (skill) {
         // A skill on the profile is never "missing"; the app doesn't upgrade it to "matched" on its own.
         status = "unproven";
