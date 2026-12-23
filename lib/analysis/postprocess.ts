@@ -360,6 +360,82 @@ export function decideExperience(ai: AiAnalysis, profile: Omit<Profile, "updated
   return decide("meets", `The job asks for ${asked} of experience; your profile shows ${fmtYears(years)}.`);
 }
 
+/* ---------- Product Owner / Product Management requirements ---------- */
+
+/** Requirements about product ownership or product management (the role or function itself). */
+const PRODUCT_ROLE_REQUIREMENT = /\bproduct\s*(?:owner(?:ship)?s?|manag(?:er|ers|ement))\b|\b(?:po|pm)\s+experience\b/i;
+
+/**
+ * Evidence that shows product ownership/management work itself: a product owner/manager role,
+ * owning or prioritising a roadmap or backlog, or product strategy / vision / discovery.
+ * Supporting someone else's backlog ("supported backlog refinement") is not ownership.
+ */
+const PRODUCT_ROLE_EVIDENCE = new RegExp(
+  [
+    String.raw`\bproduct\s*(?:owner(?:ship)?|manag(?:er|ement)|lead|strategy|vision|discovery)\b`,
+    String.raw`\bproduct\s+roadmaps?\b`,
+    String.raw`\b(?:own(?:ed|s|ing|ership(?:\s+of)?)?|prioriti[sz](?:e|ed|es|ing|ation(?:\s+of)?)|defin(?:e|ed|ing)|set|led|drove)\b[^.;]{0,40}\b(?:roadmaps?|backlogs?)\b`,
+    String.raw`\b(?:roadmap|backlog)\s+(?:owner(?:ship)?|prioriti[sz]ation)\b`,
+  ].join("|"),
+  "i",
+);
+
+export function isProductRoleRequirement(requirement: string): boolean {
+  return PRODUCT_ROLE_REQUIREMENT.test(requirement);
+}
+
+export function showsProductRoleWork(evidence: string | null): boolean {
+  return !!evidence && PRODUCT_ROLE_EVIDENCE.test(evidence);
+}
+
+const SENIORITY_WORDS = new Set(["senior", "sr", "junior", "jr", "lead", "principal", "associate", "staff", "head", "chief"]);
+/** Nouns that end a role name ("business analyst", "scrum master", "project manager"). */
+const ROLE_NOUNS = new Set(["analyst", "analysts", "analysis", "owner", "owners", "manager", "managers", "management", "master", "consultant", "coordinator", "specialist"]);
+const NOT_A_ROLE_MODIFIER = /^(?:\d+(?:\.\d+)?|a|an|as|the|of|in|for|with|and|or|year|years|yrs|my|our|his|her|their)$/;
+
+/**
+ * The role named in the evidence (e.g. "Senior Business Analyst" or "6 years as a business analyst"
+ * → "business analyst"), when the job's own quote explicitly accepts that role as an alternative
+ * ("…or an Agile Business Analyst", "…or a closely related role such as business analysis").
+ * Only two-word role names count ("business analyst", not just "analyst"). Returns null otherwise.
+ */
+export function acceptedAlternativeRole(evidence: string | null, jdQuote: string): string | null {
+  if (!evidence) return null;
+  const ev = words(evidence);
+  const jd = words(jdQuote);
+  for (let i = 1; i < ev.length; i++) {
+    const modifier = ev[i - 1];
+    if (!ROLE_NOUNS.has(ev[i]) || SENIORITY_WORDS.has(modifier) || NOT_A_ROLE_MODIFIER.test(modifier)) continue;
+    const role = [modifier, ev[i]];
+    if (containsPhrase(jd, role)) return role.join(" ");
+  }
+  return null;
+}
+
+/* ---------- Location placeholders ---------- */
+
+/**
+ * True for template text left in a job description, e.g. "[City, State / Hybrid / Remote]",
+ * "{Location}", "<city>", "Location: TBD". "[Remote]" alone is treated as a real value.
+ */
+export function isLocationPlaceholder(text: string | null): boolean {
+  if (!text || !text.trim()) return false;
+  const bracketed = text.match(/[[{<]([^\]}>]*)[\]}>]/g) ?? [];
+  if (bracketed.some((b) => /\/|\b(?:city|state|country|location|region|tbd|tbc|insert)\b/i.test(b))) return true;
+  return /\b(?:city,\s*state|location\s*:?\s*(?:tbd|tbc)|tbd|tbc)\b/i.test(text);
+}
+
+const WORK_MODE_WORDS: Record<"onsite" | "hybrid" | "remote", RegExp> = {
+  onsite: /\b(?:on-?site|in[- ]office|office-based)\b/i,
+  hybrid: /\bhybrid\b/i,
+  remote: /\bremote\b/i,
+};
+
+/** The job description with template placeholders removed (so they aren't read as requirements). */
+function withoutPlaceholders(text: string): string {
+  return text.replace(/[[{<][^\]}>]*[\]}>]/g, (b) => (isLocationPlaceholder(b) ? " " : b));
+}
+
 /** The documented alignment rule (spec §6.5). Same counts → same level, always. */
 export function alignmentLevel(matched: number, total: number, experience: ExperienceStatus): AlignmentLevel {
   const ratio = total === 0 ? 0 : matched / total;
@@ -412,6 +488,24 @@ export function postProcess(
       groundingDowngrades += 1;
       checks.matchedToUnproven += 1;
       note = `Your profile shows related experience, but doesn't clearly show ${lowerFirst(truncate(r.requirement, LIMITS.requirement))}.`;
+    } else if (
+      status === "matched" &&
+      r.category !== "certification" &&
+      r.category !== "education" &&
+      isProductRoleRequirement(r.requirement) &&
+      !showsProductRoleWork(profileEvidence)
+    ) {
+      // A job title alone (e.g. "Senior Business Analyst") doesn't show product ownership work.
+      const alternative = acceptedAlternativeRole(profileEvidence, r.jd_evidence);
+      if (alternative) {
+        // Kept as matched because the job explicitly accepts this role, with a note saying so.
+        note = `Matched through your ${alternative} experience, which the job description accepts as an alternative. Your profile doesn't show product ownership responsibilities such as owning a roadmap or backlog.`;
+      } else {
+        status = "unproven";
+        groundingDowngrades += 1;
+        checks.matchedToUnproven += 1;
+        note = `Your profile shows “${profileEvidence}”, but doesn't show product ownership or product management work such as owning a roadmap or backlog.`;
+      }
     } else if (status === "unproven" && !grounded) {
       // "Unproven" means related experience IS shown — without evidence from the profile it is missing.
       status = "missing";
@@ -445,7 +539,9 @@ export function postProcess(
       profileEvidence,
       note:
         status === "matched"
-          ? null
+          ? note && note.startsWith("Matched through your ")
+            ? note
+            : null
           : safeCommentary(
               note,
               LIMITS.note,
@@ -486,14 +582,22 @@ export function postProcess(
 
   const nullIfBlank = (s: string | null) => (s && s.trim() ? truncate(s, LIMITS.short) : null);
 
+  // Template text such as "[City, State / Hybrid / Remote]" is missing information, not a requirement.
+  const locationPlaceholder = isLocationPlaceholder(ai.job.location);
+  const textWithoutPlaceholders = withoutPlaceholders(ctx.jobDescription);
+  const workMode =
+    ai.job.work_mode === "unspecified" || (locationPlaceholder && !WORK_MODE_WORDS[ai.job.work_mode].test(textWithoutPlaceholders))
+      ? null
+      : ai.job.work_mode;
+
   return {
     ok: true,
     analysis: {
       job: {
         title: nullIfBlank(ai.job.title),
         company: nullIfBlank(ai.job.company),
-        location: nullIfBlank(ai.job.location),
-        workMode: ai.job.work_mode === "unspecified" ? null : ai.job.work_mode,
+        location: locationPlaceholder ? null : nullIfBlank(ai.job.location),
+        workMode,
         seniority: nullIfBlank(ai.job.seniority),
         requiredYearsMin: ai.job.required_years_min,
         requiredYearsMax: ai.job.required_years_max,
@@ -505,10 +609,17 @@ export function postProcess(
           experience.explanation ?? safeCommentary(ai.experience_alignment.explanation, LIMITS.explanation, "Compare the experience asked for with your profile."),
         ...(experience.basis ? { basis: experience.basis } : {}),
       },
-      locationAlignment: {
-        status: ai.location_alignment.status,
-        explanation: safeCommentary(ai.location_alignment.explanation, LIMITS.explanation, "Check the job's location and work mode against your preferences."),
-      },
+      locationAlignment: locationPlaceholder
+        ? {
+            status: "unclear",
+            explanation: workMode
+              ? `The job description doesn't state a location (it contains a placeholder, “${truncate(ai.job.location ?? "", LIMITS.short)}”). Check the location with the employer.`
+              : `The job description doesn't state a location or work mode (it contains a placeholder, “${truncate(ai.job.location ?? "", LIMITS.short)}”). Check these with the employer.`,
+          }
+        : {
+            status: ai.location_alignment.status,
+            explanation: safeCommentary(ai.location_alignment.explanation, LIMITS.explanation, "Check the job's location and work mode against your preferences."),
+          },
       toClarify: ai.to_clarify
         .filter((c) => c.requirement.trim() && c.suggested_question.trim())
         .slice(0, MAX_TO_CLARIFY)

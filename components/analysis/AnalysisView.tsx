@@ -334,7 +334,7 @@ function RequirementItem({ r }: { r: Requirement }) {
           <span className={r.status === "matched" ? "font-medium text-brand-strong" : "text-muted"}>“{r.profileEvidence}”</span>
         </p>
       )}
-      {r.status !== "matched" && r.note && <p className="mt-1 text-sm text-muted">{r.note}</p>}
+      {r.note && <p className="mt-1 text-sm text-muted">{r.note}</p>}
     </li>
   );
 }
